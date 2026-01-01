@@ -1,30 +1,67 @@
 /**
- * Select a bounded set of seed tracks from accepted playlist.
+ * Select a bounded, artist-diverse set of seed tracks from accepted playlist.
  *
- * Inputs are plain data objects.
- * No Spotify / Last.fm assumptions here.
+ * Enforces:
+ * - one seed per artist per run
+ * - preference for artists not used last run
+ *
+ * No external service assumptions.
  */
 export function selectSeeds({ acceptedTracks, profileState, maxSeeds }) {
   if (!Array.isArray(acceptedTracks) || acceptedTracks.length === 0) {
     return [];
   }
 
-  // Track IDs used in the previous run
-  const lastSeeds = new Set(profileState.lastSeedTrackIds ?? []);
+  const lastArtistIds = new Set(profileState.lastSeedArtistIds ?? []);
 
-  // Prefer tracks not used last run
-  const freshCandidates = acceptedTracks.filter(
-    (t) => !lastSeeds.has(t.trackId)
-  );
+  // Normalize artist id extraction (fail-closed)
+  function getArtistId(track) {
+    if (track.artistId) return track.artistId;
+    if (Array.isArray(track.artists) && track.artists.length > 0) {
+      return track.artists[0].artistId ?? track.artists[0].id ?? null;
+    }
+    return null;
+  }
 
-  const pool = freshCandidates.length > 0 ? freshCandidates : acceptedTracks;
+  // Build artist-bucketed map
+  const byArtist = new Map();
+  for (const t of acceptedTracks) {
+    const artistId = getArtistId(t);
+    if (!artistId) continue;
 
-  // Shuffle (intentionally simple, replaceable later)
-  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    if (!byArtist.has(artistId)) byArtist.set(artistId, []);
+    byArtist.get(artistId).push(t);
+  }
 
-  const selected = shuffled.slice(0, maxSeeds);
+  if (byArtist.size === 0) return [];
 
-  // Persist for next run
+  // Prefer artists not used last run
+  const freshArtists = [];
+  const fallbackArtists = [];
+
+  for (const [artistId, tracks] of byArtist.entries()) {
+    (lastArtistIds.has(artistId) ? fallbackArtists : freshArtists).push({
+      artistId,
+      tracks,
+    });
+  }
+
+  const artistPool = freshArtists.length > 0 ? freshArtists : fallbackArtists;
+
+  // Shuffle artists (simple, replaceable)
+  const shuffledArtists = [...artistPool].sort(() => Math.random() - 0.5);
+
+  const selected = [];
+  for (const entry of shuffledArtists) {
+    if (selected.length >= maxSeeds) break;
+
+    // Pick one track for this artist (simple shuffle)
+    const tracks = [...entry.tracks].sort(() => Math.random() - 0.5);
+    selected.push(tracks[0]);
+  }
+
+  // Persist artist-level memory (additive, backward-compatible)
+  profileState.lastSeedArtistIds = selected.map(getArtistId).filter(Boolean);
   profileState.lastSeedTrackIds = selected.map((t) => t.trackId);
 
   return selected;

@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "LESS_ANGST": {
+      "acceptedPlaylistId": "dummy",
+      "evalPlaylistId": "dummy",
+      "enabled": true
+    }
+  }
+}

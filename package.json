@@ -1,0 +1,10 @@
+{
+  "name": "music-discovery",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Background discovery service for curated Spotify playlists",
+  "scripts": {
+    "start": "node src/index.js"
+  }
+}
